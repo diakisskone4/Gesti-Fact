@@ -5,3 +5,7 @@ __pycache__/
 db.sqlite3
 media/
 staticfiles/
+secret.key
+*.sqlite3
+build/
+dist/

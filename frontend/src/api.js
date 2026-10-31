@@ -10,6 +10,10 @@ import { Platform } from 'react-native';
  * - Mobile (Expo Go) : IP de la machine qui sert le bundle, port 8000
  */
 function resolveApiUrl() {
+  // Application de bureau (Setup.exe) : l'API est servie par le serveur local sur la même origine
+  if (process.env.EXPO_PUBLIC_DESKTOP === '1' && Platform.OS === 'web' && typeof window !== 'undefined') {
+    return `${window.location.origin}/api`;
+  }
   if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '');
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
     return `${window.location.protocol}//${window.location.hostname}:8000/api`;

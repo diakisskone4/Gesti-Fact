@@ -24,11 +24,13 @@ const FIELDS = [
 const PALETTE = ['#1F3A5F', '#0F766E', '#7C2D12', '#4C1D95', '#111827', '#9D174D'];
 
 export default function Settings() {
-  const { user, logout } = useAuth();
+  const { user, logout, setRecoveryCode } = useAuth();
   const { data: company, setData, loading } = useFocusFetch(fetchCompany);
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
     if (company && !form) setForm(company);
@@ -84,6 +86,21 @@ export default function Settings() {
     setForm((f) => ({ ...f, [field]: null }));
   };
 
+  const newRecoveryCode = async () => {
+    if (!recoveryPassword) return notify('Mot de passe requis', 'Saisissez votre mot de passe actuel.');
+    if (!(await confirm('Nouveau code de récupération', "L'ancien code ne fonctionnera plus. Continuer ?", 'Générer'))) return;
+    setGenerating(true);
+    try {
+      const { data } = await api.post('/auth/recovery-code/', { password: recoveryPassword });
+      setRecoveryPassword('');
+      setRecoveryCode({ code: data.recovery_code, email: user?.email });
+    } catch (e) {
+      notify('Erreur', errorMessage(e));
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   const doLogout = async () => {
     if (await confirm('Déconnexion', 'Voulez-vous vous déconnecter ?', 'Se déconnecter')) logout();
   };
@@ -127,6 +144,18 @@ export default function Settings() {
         <Text style={{ color: colors.ink, fontWeight: '700' }}>{user?.first_name} {user?.last_name}</Text>
         <Text style={{ color: colors.muted, marginBottom: 12 }}>{user?.email} · {user?.is_developer ? 'Développeur' : 'Utilisateur'}</Text>
         <Button variant="danger" icon="log-out-outline" title="Se déconnecter" onPress={doLogout} />
+      </Card>
+
+      <Card style={{ marginTop: 14 }}>
+        <SectionTitle>Code de récupération</SectionTitle>
+        <Text style={{ color: colors.muted, marginBottom: 12, lineHeight: 20 }}>
+          Ce code permet de réinitialiser votre mot de passe depuis l'écran de connexion (« Mot de passe oublié ? »),
+          sans Internet. Générez-en un nouveau si vous l'avez perdu : l'ancien sera désactivé.
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <Input style={{ flexGrow: 1, flexBasis: 240, marginBottom: 0 }} label="Mot de passe actuel" value={recoveryPassword} onChangeText={setRecoveryPassword} secureTextEntry onSubmitEditing={newRecoveryCode} />
+          <Button variant="gold" icon="key-outline" title="Générer un nouveau code" onPress={newRecoveryCode} loading={generating} />
+        </View>
       </Card>
     </Screen>
   );

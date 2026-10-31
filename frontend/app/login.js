@@ -30,7 +30,10 @@ export default function LoginScreen() {
   return (
     <AuthShell title="Connexion" subtitle="Accédez à votre espace de facturation">
       <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-      <Input label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry onSubmitEditing={submit} />
+      <Input label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry onSubmitEditing={submit} style={{ marginBottom: 6 }} />
+      <Link href="/forgot-password" style={{ color: colors.primary, fontWeight: '600', alignSelf: 'flex-end', marginBottom: 14 }}>
+        Mot de passe oublié ?
+      </Link>
       {error ? <Text style={{ color: colors.danger, marginBottom: 12 }}>{error}</Text> : null}
       <Button title="Se connecter" icon="log-in-outline" onPress={submit} loading={loading} />
       <Text style={{ textAlign: 'center', marginTop: 18, color: colors.muted }}>

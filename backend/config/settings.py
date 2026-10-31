@@ -8,7 +8,9 @@ from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+# Le fichier .env sert au développement ; l'application de bureau (Setup.exe) a sa propre configuration
+if os.getenv("GESTIFACT_DESKTOP", "").lower() not in ("1", "true", "yes", "on"):
+    load_dotenv(BASE_DIR / ".env")
 
 
 def env_bool(name, default=False):
@@ -20,11 +22,35 @@ def env_list(name, default=""):
 
 
 ON_VERCEL = bool(os.getenv("VERCEL"))
+# Application de bureau (Setup.exe) : serveur local 127.0.0.1, base SQLite dans le dossier utilisateur
+DESKTOP = env_bool("GESTIFACT_DESKTOP")
+# Dossier des données locales (base SQLite, clé secrète)
+DATA_DIR = Path(os.getenv("GESTIFACT_DATA_DIR") or BASE_DIR)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+# Dossier de l'interface web compilée (expo export) servie par Django en mode bureau
+FRONTEND_DIR = Path(os.getenv("GESTIFACT_FRONTEND_DIR")) if os.getenv("GESTIFACT_FRONTEND_DIR") else None
+
 DEV_SECRET_KEY = "dev-insecure-change-me-0123456789-abcdefghijklmnop"
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", DEV_SECRET_KEY)
-DEBUG = env_bool("DJANGO_DEBUG", not ON_VERCEL)
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", ".vercel.app" if ON_VERCEL else "localhost,127.0.0.1,0.0.0.0,*")
+
+def desktop_secret_key():
+    """Clé secrète propre à chaque PC, générée au premier lancement et conservée dans DATA_DIR."""
+    key_file = DATA_DIR / "secret.key"
+    if key_file.exists():
+        return key_file.read_text(encoding="utf-8").strip()
+    import secrets
+
+    key = secrets.token_urlsafe(50)
+    key_file.write_text(key, encoding="utf-8")
+    return key
+
+
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or (desktop_secret_key() if DESKTOP else DEV_SECRET_KEY)
+DEBUG = env_bool("DJANGO_DEBUG", not ON_VERCEL and not DESKTOP)
+ALLOWED_HOSTS = env_list(
+    "DJANGO_ALLOWED_HOSTS",
+    ".vercel.app" if ON_VERCEL else "localhost,127.0.0.1" if DESKTOP else "localhost,127.0.0.1,0.0.0.0,*",
+)
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "https://*.vercel.app")
 
 if not DEBUG and SECRET_KEY == DEV_SECRET_KEY:
@@ -77,10 +103,10 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-# Base de données PostgreSQL :
-# - DATABASE_URL (Neon / Vercel) en production
-# - variables POSTGRES_* du fichier .env en local
-# - USE_SQLITE=1 uniquement pour des tests rapides
+# Base de données :
+# - par défaut : SQLite embarquée (fichier gestifact.sqlite3 dans DATA_DIR), aucun serveur ni Internet requis
+# - DATABASE_URL (Neon / Vercel) en production en ligne
+# - DB_ENGINE=postgres + variables POSTGRES_* pour un PostgreSQL local
 if os.getenv("DATABASE_URL"):
     url = urlparse(os.environ["DATABASE_URL"])
     DATABASES = {
@@ -95,11 +121,13 @@ if os.getenv("DATABASE_URL"):
             "CONN_MAX_AGE": 0,
         }
     }
-elif env_bool("USE_SQLITE"):
+elif os.getenv("DB_ENGINE", "sqlite").lower() in ("sqlite", "sqlite3"):
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": DATA_DIR / "gestifact.sqlite3",
+            # Attente en cas d'écriture concurrente plutôt qu'une erreur « database is locked »
+            "OPTIONS": {"timeout": 20},
         }
     }
 else:
@@ -139,6 +167,8 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    # Limite les tentatives de réinitialisation par code de récupération (anti force brute)
+    "DEFAULT_THROTTLE_RATES": {"password_reset": os.getenv("PASSWORD_RESET_RATE", "10/hour")},
 }
 
 SIMPLE_JWT = {

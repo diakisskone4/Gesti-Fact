@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Gesti-Fact</title>
+  <style>
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: #1F3A5F; color: #fff; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; font-family: "Segoe UI", system-ui, sans-serif;
+      -webkit-user-select: none; user-select: none;
+    }
+    .logo {
+      width: 64px; height: 64px; border-radius: 18px; background: #fff; border-bottom: 4px solid #C9A227;
+      display: flex; align-items: center; justify-content: center; color: #1F3A5F; font-size: 30px; font-weight: 900;
+    }
+    h1 { font-size: 26px; font-weight: 900; margin: 14px 0 4px; letter-spacing: .5px; }
+    p { color: #C8D3E1; margin: 0; font-size: 14px; }
+    .bar { width: 180px; height: 4px; background: rgba(255,255,255,.15); border-radius: 4px; margin-top: 22px; overflow: hidden; }
+    .bar::after { content: ""; display: block; width: 40%; height: 100%; background: #C9A227; border-radius: 4px; animation: slide 1.1s ease-in-out infinite; }
+    @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+    #error { display: none; max-width: 420px; text-align: center; color: #FECACA; margin-top: 18px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="logo">G</div>
+  <h1>Gesti-Fact</h1>
+  <p id="status">Démarrage…</p>
+  <div class="bar"></div>
+  <div id="error"></div>
+</body>
+</html>

@@ -14,10 +14,11 @@ const EVENT_STYLE = {
   login: { icon: 'log-in-outline', color: colors.success },
   logout: { icon: 'log-out-outline', color: colors.muted },
   failed: { icon: 'alert-circle-outline', color: colors.danger },
+  recovery: { icon: 'key-outline', color: colors.warning },
 };
 
 export default function Developer() {
-  const { user: me } = useAuth();
+  const { user: me, setRecoveryCode } = useAuth();
   const [search, setSearch] = useState('');
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [tab, setTab] = useState('users');
@@ -48,6 +49,16 @@ export default function Developer() {
     try {
       await api.patch(`/dev/users/${u.id}/`, patch);
       reload();
+    } catch (e) {
+      notify('Erreur', errorMessage(e));
+    }
+  };
+
+  const recoveryFor = async (u) => {
+    if (!(await confirm('Code de récupération', `Générer un nouveau code de récupération pour ${u.email} ? L'ancien sera désactivé.`, 'Générer'))) return;
+    try {
+      const { data } = await api.post(`/dev/users/${u.id}/recovery-code/`);
+      setRecoveryCode({ code: data.recovery_code, email: data.email });
     } catch (e) {
       notify('Erreur', errorMessage(e));
     }
@@ -125,6 +136,7 @@ export default function Developer() {
                       title={u.role === 'developer' ? 'Retirer développeur' : 'Nommer développeur'}
                       onPress={() => update(u, { role: u.role === 'developer' ? 'user' : 'developer' }, `Changer le rôle de ${u.email} ?`)}
                     />
+                    <Button small variant="outline" icon="key-outline" title="Code de récupération" onPress={() => recoveryFor(u)} />
                   </View>
                 )}
               </Card>

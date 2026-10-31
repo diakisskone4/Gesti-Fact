@@ -7,6 +7,8 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Code de récupération à afficher une seule fois (inscription, régénération, réinitialisation)
+  const [recoveryCode, setRecoveryCode] = useState(null);
 
   const loadUser = useCallback(async () => {
     try {
@@ -35,6 +37,7 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (payload) => {
     const { data } = await api.post('/auth/register/', payload);
     await tokens.set(data);
+    if (data.recovery_code) setRecoveryCode({ code: data.recovery_code, email: data.user?.email });
     setUser(data.user);
   }, []);
 
@@ -50,8 +53,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, setUser, loading, login, register, logout, reload: loadUser }),
-    [user, loading, login, register, logout, loadUser],
+    () => ({ user, setUser, loading, login, register, logout, reload: loadUser, recoveryCode, setRecoveryCode }),
+    [user, loading, login, register, logout, loadUser, recoveryCode],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

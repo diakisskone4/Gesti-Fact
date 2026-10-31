@@ -1,12 +1,15 @@
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, DecimalField, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -49,10 +52,17 @@ class RegisterView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        # Application de bureau : le premier compte du PC administre les autres (espace développeur)
+        if settings.DESKTOP and not User.objects.exclude(pk=user.pk).exists():
+            User.objects.filter(pk=user.pk).update(role=User.Role.DEVELOPER)
+        recovery_code = user.generate_recovery_code()
         mark_connected(user)
         log_event(request, LoginEvent.Kind.LOGIN, user)
         user.refresh_from_db()
-        return Response({**tokens_for(user), "user": UserSerializer(user).data}, status=status.HTTP_201_CREATED)
+        return Response(
+            {**tokens_for(user), "user": UserSerializer(user).data, "recovery_code": recovery_code},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class LoginView(TokenObtainPairView):
@@ -108,6 +118,52 @@ class ChangePasswordView(APIView):
         return Response({"detail": "Mot de passe modifié."})
 
 
+def password_errors(password, user):
+    try:
+        validate_password(password, user)
+    except DjangoValidationError as exc:
+        return list(exc.messages)
+    return []
+
+
+class RecoveryCodeView(APIView):
+    """Génère un nouveau code de récupération pour l'utilisateur connecté (mot de passe exigé)."""
+
+    def post(self, request):
+        user = request.user
+        if not user.check_password(request.data.get("password", "")):
+            return Response({"password": ["Mot de passe incorrect."]}, status=400)
+        return Response({"recovery_code": user.generate_recovery_code()})
+
+
+class PasswordResetView(APIView):
+    """Mot de passe oublié : email + code de récupération -> nouveau mot de passe (fonctionne hors ligne)."""
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset"
+
+    def post(self, request):
+        email = str(request.data.get("email", "")).strip()
+        code = request.data.get("recovery_code", "")
+        new_password = request.data.get("new_password", "")
+        user = User.objects.filter(email__iexact=email, is_active=True).first() if email else None
+        if not user or not user.check_recovery_code(code):
+            log_event(request, LoginEvent.Kind.FAILED, user, email)
+            return Response({"detail": "Email ou code de récupération incorrect."}, status=400)
+        errors = password_errors(new_password, user)
+        if errors:
+            return Response({"new_password": errors}, status=400)
+        user.set_password(new_password)
+        user.save(update_fields=["password"])
+        # Le code est à usage unique : on en remet un nouveau à l'utilisateur
+        return Response({
+            "detail": "Mot de passe réinitialisé. Vous pouvez vous connecter.",
+            "recovery_code": user.generate_recovery_code(),
+        })
+
+
 # ---------------------------------------------------------------- Espace développeur
 
 def dev_users_queryset():
@@ -148,6 +204,17 @@ class DevUserDetailView(generics.RetrieveUpdateAPIView):
         user = serializer.save()
         if not user.is_active:
             User.objects.filter(pk=user.pk).update(is_connected=False)
+
+
+class DevRecoveryCodeView(APIView):
+    """Un développeur génère un code de récupération pour un utilisateur qui a perdu le sien."""
+
+    permission_classes = [IsDeveloper]
+
+    def post(self, request, pk):
+        user = generics.get_object_or_404(User, pk=pk)
+        log_event(request, LoginEvent.Kind.RECOVERY, user)
+        return Response({"recovery_code": user.generate_recovery_code(), "email": user.email})
 
 
 class DevLoginEventListView(generics.ListAPIView):

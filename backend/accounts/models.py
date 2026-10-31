@@ -1,9 +1,27 @@
 from datetime import timedelta
 
+import hashlib
+import hmac
+import secrets
+
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
 from django.utils import timezone
+
+# Alphabet sans caractères ambigus (0/O, 1/I/L) pour un code facile à recopier
+RECOVERY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def normalize_recovery_code(code):
+    return "".join(ch for ch in str(code or "").upper() if ch.isalnum())
+
+
+def hash_recovery_code(code, salt=None):
+    # Code aléatoire de 12 caractères (~59 bits) : un SHA-256 salé suffit (pas besoin d'un hachage lent)
+    salt = salt or secrets.token_hex(8)
+    digest = hashlib.sha256(f"{salt}:{normalize_recovery_code(code)}".encode()).hexdigest()
+    return f"sha256${salt}${digest}"
 
 
 class EmailUserManager(UserManager):
@@ -42,6 +60,9 @@ class User(AbstractUser):
     phone = models.CharField("téléphone", max_length=30, blank=True)
     last_seen = models.DateTimeField("dernière activité", null=True, blank=True)
     is_connected = models.BooleanField("connecté", default=False)
+    # Code de récupération (haché comme un mot de passe) : permet de réinitialiser
+    # le mot de passe hors ligne, sans email
+    recovery_code_hash = models.CharField(max_length=128, blank=True, editable=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]
@@ -59,6 +80,23 @@ class User(AbstractUser):
     def is_developer(self):
         return self.is_superuser or self.role == self.Role.DEVELOPER
 
+    def generate_recovery_code(self, save=True):
+        """Crée un nouveau code (ex. 7KQ2-M9XA-PR4T) et invalide l'ancien. Le code clair n'est jamais stocké."""
+        raw = "".join(secrets.choice(RECOVERY_ALPHABET) for _ in range(12))
+        self.recovery_code_hash = hash_recovery_code(raw)
+        if save:
+            self.save(update_fields=["recovery_code_hash"])
+        return "-".join(raw[i:i + 4] for i in range(0, 12, 4))
+
+    def check_recovery_code(self, code):
+        try:
+            _, salt, _ = self.recovery_code_hash.split("$")
+        except ValueError:
+            return False
+        if not normalize_recovery_code(code):
+            return False
+        return hmac.compare_digest(hash_recovery_code(code, salt), self.recovery_code_hash)
+
     @property
     def is_online(self):
         if not self.is_connected or not self.last_seen:
@@ -72,6 +110,7 @@ class LoginEvent(models.Model):
         LOGIN = "login", "Connexion"
         LOGOUT = "logout", "Déconnexion"
         FAILED = "failed", "Échec de connexion"
+        RECOVERY = "recovery", "Code de récupération généré"
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True, related_name="login_events")
     email = models.EmailField(blank=True)
