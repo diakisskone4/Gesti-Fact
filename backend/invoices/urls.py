@@ -6,6 +6,8 @@ from . import views
 router = DefaultRouter()
 router.register("clients", views.ClientViewSet, basename="client")
 router.register("invoices", views.InvoiceViewSet, basename="invoice")
+router.register("products", views.ProductViewSet, basename="product")
+router.register("stock-movements", views.StockMovementViewSet, basename="stock-movement")
 
 urlpatterns = [
     path("company/", views.CompanyView.as_view(), name="company"),

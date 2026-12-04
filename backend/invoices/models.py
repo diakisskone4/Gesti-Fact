@@ -181,3 +181,72 @@ class InvoiceItem(models.Model):
         # Montant = Quantité × Prix unitaire
         self.amount = money(Decimal(self.quantity) * Decimal(self.unit_price))
         super().save(*args, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# Gestion de stock
+# ---------------------------------------------------------------------------
+
+
+class Product(models.Model):
+    """Article géré en stock. La quantité est tenue à jour par les mouvements."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="products")
+    name = models.CharField("désignation", max_length=200)
+    reference = models.CharField("référence", max_length=60, blank=True)
+    category = models.CharField("catégorie", max_length=100, blank=True)
+    unit = models.CharField("unité", max_length=20, default="pièce")
+    purchase_price = models.DecimalField("prix d'achat", max_digits=14, decimal_places=2, default=0)
+    sale_price = models.DecimalField("prix de vente", max_digits=14, decimal_places=2, default=0)
+    quantity = models.DecimalField("quantité en stock", max_digits=14, decimal_places=2, default=0, editable=False)
+    alert_threshold = models.DecimalField("seuil d'alerte", max_digits=14, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "article"
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_low(self):
+        return self.quantity <= self.alert_threshold
+
+    def recompute_quantity(self):
+        """Recalcule le stock à partir de tous les mouvements (entrées − sorties)."""
+        agg = self.movements.aggregate(
+            entries=models.Sum("quantity", filter=models.Q(kind=StockMovement.Kind.IN)),
+            exits=models.Sum("quantity", filter=models.Q(kind=StockMovement.Kind.OUT)),
+        )
+        self.quantity = (agg["entries"] or Decimal("0")) - (agg["exits"] or Decimal("0"))
+        self.save(update_fields=["quantity", "updated_at"])
+        return self.quantity
+
+
+class StockMovement(models.Model):
+    class Kind(models.TextChoices):
+        IN = "in", "Entrée"
+        OUT = "out", "Sortie"
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="stock_movements")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="movements")
+    kind = models.CharField("type", max_length=3, choices=Kind.choices)
+    quantity = models.DecimalField("quantité", max_digits=14, decimal_places=2)
+    unit_price = models.DecimalField("prix unitaire", max_digits=14, decimal_places=2, default=0)
+    date = models.DateField(default=timezone.localdate)
+    note = models.CharField("motif / observation", max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+        verbose_name = "mouvement de stock"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.quantity} × {self.product}"
+
+    @property
+    def amount(self):
+        return money(Decimal(self.quantity) * Decimal(self.unit_price))

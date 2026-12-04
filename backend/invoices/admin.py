@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Client, Company, Invoice, InvoiceItem
+from .models import Client, Company, Invoice, InvoiceItem, Product, StockMovement
 
 
 class InvoiceItemInline(admin.TabularInline):
@@ -27,3 +27,17 @@ class CompanyAdmin(admin.ModelAdmin):
 class ClientAdmin(admin.ModelAdmin):
     list_display = ["name", "owner", "phone", "email"]
     search_fields = ["name", "email"]
+
+
+@admin.register(Product)
+class ProductAdmin(admin.ModelAdmin):
+    list_display = ["name", "reference", "quantity", "unit", "alert_threshold", "owner"]
+    search_fields = ["name", "reference", "category"]
+    readonly_fields = ["quantity"]
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(admin.ModelAdmin):
+    list_display = ["date", "kind", "product", "quantity", "unit_price", "owner"]
+    list_filter = ["kind", "date"]
+    search_fields = ["product__name", "note"]

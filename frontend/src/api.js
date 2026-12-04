@@ -23,7 +23,47 @@ function resolveApiUrl() {
   return Platform.OS === 'android' ? 'http://10.0.2.2:8000/api' : 'http://localhost:8000/api';
 }
 
-export const API_URL = resolveApiUrl();
+const DEFAULT_API_URL = resolveApiUrl();
+const SERVER_KEY = 'gf.server';
+
+/** Le serveur peut être changé dans l'application (APK / iPhone installés hors Expo Go). */
+export const canChangeServer = process.env.EXPO_PUBLIC_DESKTOP !== '1';
+
+/** Normalise une adresse saisie : « 192.168.1.10:8000 » → « http://192.168.1.10:8000/api ». */
+export function normalizeServerUrl(text) {
+  let url = String(text || '').trim().replace(/\/+$/, '');
+  if (!url) return '';
+  if (!/^https?:\/\//i.test(url)) url = `http://${url}`;
+  if (!/\/api$/i.test(url)) url = `${url}/api`;
+  return url;
+}
+
+export let API_URL = DEFAULT_API_URL;
+
+function applyApiUrl(url) {
+  API_URL = url || DEFAULT_API_URL;
+  api.defaults.baseURL = API_URL;
+}
+
+/** Charge l'adresse du serveur mémorisée (à appeler au démarrage). */
+export async function loadServerUrl() {
+  if (!canChangeServer) return API_URL;
+  try {
+    applyApiUrl(await AsyncStorage.getItem(SERVER_KEY));
+  } catch {
+    applyApiUrl(null);
+  }
+  return API_URL;
+}
+
+/** Enregistre une nouvelle adresse (vide = adresse par défaut). */
+export async function saveServerUrl(text) {
+  const url = normalizeServerUrl(text);
+  if (url) await AsyncStorage.setItem(SERVER_KEY, url);
+  else await AsyncStorage.removeItem(SERVER_KEY);
+  applyApiUrl(url);
+  return API_URL;
+}
 
 const KEYS = { access: 'gf.access', refresh: 'gf.refresh' };
 
@@ -44,7 +84,7 @@ export const tokens = {
   },
 };
 
-export const api = axios.create({ baseURL: API_URL, timeout: 20000 });
+export const api = axios.create({ baseURL: DEFAULT_API_URL, timeout: 20000 });
 
 let onSessionExpired = () => {};
 export const setSessionExpiredHandler = (fn) => {

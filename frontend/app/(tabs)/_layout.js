@@ -23,6 +23,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Tableau de bord', tabBarLabel: 'Accueil', tabBarIcon: icon('grid-outline') }} />
       <Tabs.Screen name="invoices" options={{ title: 'Factures', tabBarIcon: icon('receipt-outline') }} />
+      <Tabs.Screen name="stock" options={{ title: 'Gestion de stock', tabBarLabel: 'Stock', tabBarIcon: icon('cube-outline') }} />
       <Tabs.Screen name="clients" options={{ title: 'Clients', tabBarIcon: icon('people-outline') }} />
       <Tabs.Screen name="settings" options={{ title: 'Entreprise', tabBarLabel: 'Paramètres', tabBarIcon: icon('business-outline') }} />
       <Tabs.Screen

@@ -18,6 +18,7 @@ Application de facturation professionnelle :
 | Signature | Titre + image de signature/cachet + nom du signataire en bas à droite |
 | PDF | Design professionnel A4 (bandeau, tableau, totaux, pied de page RCCM/NCC), ouverture web ou partage mobile |
 | Clients | Carnet clients pour remplir « Doit à » en un clic |
+| Gestion de stock | Articles (référence, catégorie, unité, prix d'achat/vente, **seuil d'alerte**), **entrées et sorties de stock** avec date, prix et motif, historique filtrable. Articles et mouvements **modifiables et supprimables** : le stock est recalculé automatiquement, et une sortie (ou une modification/suppression) qui rendrait le stock négatif est refusée. Tableau de bord : valeur du stock, articles en stock bas |
 | Mot de passe oublié | **Code de récupération** (ex. `7KQ2-M9XA-PR4T`) donné à l'inscription : sur l'écran de connexion, « Mot de passe oublié ? » → email + code → nouveau mot de passe. Fonctionne hors ligne. Le code est à usage unique (un nouveau est affiché après usage), régénérable dans **Paramètres**, et un développeur peut en générer un pour un utilisateur qui l'a perdu |
 | Espace développeur | Utilisateurs **en ligne en temps réel**, dernière activité, connexions, échecs de connexion, nombre de factures, activation/désactivation des comptes, gestion des rôles |
 
@@ -109,6 +110,31 @@ npx serve dist --single # ou publiez dist/ sur Netlify, Vercel, Nginx…
 Ouvrez le site dans Chrome/Edge → « Installer l'application ». Sur iPhone : Safari → Partager → « Sur l'écran d'accueil ».
 En production, la PWA doit être servie en **HTTPS** et l'origine ajoutée à `CORS_ALLOWED_ORIGINS`.
 
+### Application Android (APK) et iPhone
+
+L'application installée (APK / iPhone) se connecte à un serveur Django : sur l'écran de connexion,
+touchez **« Serveur : … »** et saisissez son adresse, par exemple `192.168.1.10:8000` (PC sur le même Wi-Fi,
+lancé avec `runserver 0.0.0.0:8000`) ou `https://mon-serveur.com`. L'adresse est testée puis mémorisée.
+
+**APK Android — en local** (Java 17–21 + SDK Android) :
+
+```powershell
+cd frontend
+npx expo prebuild -p android
+cd android
+.\gradlew assembleRelease
+# → android\app\build\outputs\apk\release\app-release.apk
+```
+
+**APK Android — dans le cloud Expo (EAS)** : `npx eas-cli@latest build -p android --profile preview` (compte Expo gratuit).
+
+**iPhone** — impossible à compiler sous Windows ; deux solutions :
+
+1. **PWA (gratuit, immédiat)** : ouvrez la version web dans Safari → Partager → « Sur l'écran d'accueil ».
+2. **Application native (.ipa)** : nécessite un compte **Apple Developer** (99 $/an). Depuis Windows :
+   `npx eas-cli@latest build -p ios --profile preview` (enregistrez d'abord les iPhone avec `npx eas-cli@latest device:create`),
+   ou `--profile production` puis `npx eas-cli@latest submit -p ios` pour TestFlight / App Store.
+
 ## Espace développeur
 
 Accessible aux comptes avec le rôle **Développeur** (ou superutilisateur). Un développeur peut nommer d'autres développeurs depuis l'espace lui-même.
@@ -130,6 +156,9 @@ Accessible aux comptes avec le rôle **Développeur** (ou superutilisateur). Un 
 | GET | `/api/invoices/{id}/pdf/` (`?download=1`) | PDF |
 | GET | `/api/invoices/stats/` | Tableau de bord |
 | GET | `/api/amount-in-words/?amount=` | Montant en lettres |
+| CRUD | `/api/products/` (`?search=`, `?low=1`) | Articles en stock (la quantité est calculée, non modifiable directement) |
+| GET | `/api/products/stats/` | Stock : nombre d'articles, stock bas, valeur, mouvements du mois |
+| CRUD | `/api/stock-movements/` (`?product=`, `?kind=in\|out`) | Entrées / sorties de stock (refus si stock négatif) |
 | GET | `/api/dev/stats/` · `/api/dev/users/` · `/api/dev/events/` | Espace développeur |
 | PATCH | `/api/dev/users/{id}/` | Activer/désactiver, rôle |
 | POST | `/api/dev/users/{id}/recovery-code/` | Générer un code de récupération pour un utilisateur |

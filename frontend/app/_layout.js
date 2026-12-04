@@ -25,6 +25,7 @@ function RootNavigator() {
         <Stack.Screen name="invoice/new" options={{ title: 'Nouvelle facture' }} />
         <Stack.Screen name="invoice/[id]/index" options={{ title: 'Facture' }} />
         <Stack.Screen name="invoice/[id]/edit" options={{ title: 'Modifier la facture' }} />
+        <Stack.Screen name="stock/[id]" options={{ title: 'Article' }} />
       </Stack.Protected>
       <Stack.Protected guard={!user}>
         <Stack.Screen name="login" options={{ headerShown: false, title: 'Connexion' }} />

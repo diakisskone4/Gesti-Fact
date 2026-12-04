@@ -5,6 +5,7 @@ import { Text } from 'react-native';
 import { errorMessage } from '../src/api';
 import { useAuth } from '../src/auth';
 import AuthShell from '../src/components/AuthShell';
+import ServerSetting from '../src/components/ServerSetting';
 import { Button, Input } from '../src/components/ui';
 import { colors } from '../src/theme';
 
@@ -40,6 +41,7 @@ export default function LoginScreen() {
         Pas encore de compte ?{' '}
         <Link href="/register" style={{ color: colors.primary, fontWeight: '700' }}>Créer un compte</Link>
       </Text>
+      <ServerSetting />
     </AuthShell>
   );
 }

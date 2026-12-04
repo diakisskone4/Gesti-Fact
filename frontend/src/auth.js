@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { api, setSessionExpiredHandler, tokens } from './api';
+import { api, loadServerUrl, setSessionExpiredHandler, tokens } from './api';
 
 const AuthContext = createContext(null);
 
@@ -12,6 +12,7 @@ export function AuthProvider({ children }) {
 
   const loadUser = useCallback(async () => {
     try {
+      await loadServerUrl();
       const { access } = await tokens.get();
       if (!access) return setUser(null);
       const { data } = await api.get('/auth/me/');

@@ -1,17 +1,22 @@
 from datetime import date
 
-from django.db.models import Count, Q, Sum
+from django.db import transaction
+from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, viewsets
 from rest_framework.decorators import action
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Client, Company, Invoice
+from .models import Client, Company, Invoice, Product, StockMovement
 from .pdf import render_invoice_pdf
-from .serializers import ClientSerializer, CompanySerializer, InvoiceListSerializer, InvoiceSerializer
+from .serializers import (
+    ClientSerializer, CompanySerializer, InvoiceListSerializer, InvoiceSerializer,
+    ProductSerializer, StockMovementSerializer,
+)
 from .utils import amount_in_words
 
 
@@ -100,3 +105,73 @@ class AmountInWordsView(APIView):
             return Response({"words": amount_in_words(amount, currency)})
         except Exception:
             return Response({"words": ""})
+
+
+# ---------------------------------------------------------------------------
+# Gestion de stock
+# ---------------------------------------------------------------------------
+
+
+class StockPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 1000
+
+
+class ProductViewSet(viewsets.ModelViewSet):
+    serializer_class = ProductSerializer
+    pagination_class = StockPagination
+
+    def get_queryset(self):
+        qs = Product.objects.filter(owner=self.request.user).annotate(movement_count=Count("movements")).order_by("name")
+        params = self.request.query_params
+        if params.get("search"):
+            s = params["search"]
+            qs = qs.filter(Q(name__icontains=s) | Q(reference__icontains=s) | Q(category__icontains=s))
+        if params.get("low") == "1":
+            qs = qs.filter(quantity__lte=F("alert_threshold"))
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
+
+    @action(detail=False, methods=["get"])
+    def stats(self, request):
+        products = Product.objects.filter(owner=request.user)
+        movements = StockMovement.objects.filter(owner=request.user)
+        today = date.today()
+        month = movements.filter(date__year=today.year, date__month=today.month)
+        value = sum((p.quantity * p.purchase_price for p in products), 0)
+        return Response({
+            "products": products.count(),
+            "low": products.filter(quantity__lte=F("alert_threshold")).count(),
+            "stock_value": value,
+            "month_in": month.filter(kind=StockMovement.Kind.IN).count(),
+            "month_out": month.filter(kind=StockMovement.Kind.OUT).count(),
+        })
+
+
+class StockMovementViewSet(viewsets.ModelViewSet):
+    serializer_class = StockMovementSerializer
+    pagination_class = StockPagination
+
+    def get_queryset(self):
+        qs = StockMovement.objects.filter(owner=self.request.user).select_related("product")
+        params = self.request.query_params
+        if params.get("product"):
+            qs = qs.filter(product_id=params["product"])
+        if params.get("kind") in ("in", "out"):
+            qs = qs.filter(kind=params["kind"])
+        if params.get("search"):
+            s = params["search"]
+            qs = qs.filter(Q(product__name__icontains=s) | Q(note__icontains=s))
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        product = instance.product
+        instance.delete()
+        StockMovementSerializer._refresh_stock([product])
